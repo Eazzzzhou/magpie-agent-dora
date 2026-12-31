@@ -1,7 +1,7 @@
 // Dora SSR v1.10.4, Assets/Script/Dev/WebServer.yue, ensureLLMConfigTable.
 export function initializeDora(db) {
-  db.exec(`CREATE TABLE Config(name TEXT PRIMARY KEY, value_num REAL);
-  INSERT INTO Config VALUES ('agentLLMConfigVersion',1), ('agentLLMConfigNamesVersion',1);
+  db.exec(`CREATE TABLE Config(name TEXT PRIMARY KEY, value_num REAL, value_str TEXT);
+  INSERT INTO Config(name,value_num) VALUES ('agentLLMConfigVersion',1), ('agentLLMConfigNamesVersion',1);
   CREATE TABLE LLMConfig(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL, url TEXT NOT NULL, model TEXT NOT NULL, api_key TEXT NOT NULL,
@@ -15,17 +15,18 @@ export function initializeDora(db) {
 
 export function fixture(port = 0) {
   const calls = []
+  const models = ["gpt-5.4", "maple"]
   const server = Bun.serve({
     hostname: "127.0.0.1", port,
     async fetch(req) {
       const path = new URL(req.url).pathname
       if (path === "/v1/models") {
-        return Response.json({ object: "list", data: ["cedar", "maple"].map(id => ({ id, object: "model" })) })
+        return Response.json({ object: "list", data: models.map(id => ({ id, object: "model" })) })
       }
       if (path !== "/v1/chat/completions") return new Response(null, { status: 404 })
-      const { model, stream } = await req.json()
-      if (!["cedar", "maple"].includes(model)) return new Response(null, { status: 400 })
-      calls.push(model)
+      const { model, stream, reasoning_effort } = await req.json()
+      if (!models.includes(model)) return new Response(null, { status: 400 })
+      calls.push({ model, effort: reasoning_effort })
       const base = { id: "chatcmpl-fixture", model, created: Math.floor(Date.now() / 1000) }
       const message = { role: "assistant", content: "Dora connected through Magpie. Selected model: " + model + "." }
       const usage = { prompt_tokens: 64, completion_tokens: 12, total_tokens: 76 }
@@ -40,5 +41,5 @@ export function fixture(port = 0) {
       return new Response(body, { headers: { "content-type": "text/event-stream" } })
     },
   })
-  return { server, calls }
+  return { server, calls, models }
 }

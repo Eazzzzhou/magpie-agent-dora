@@ -27,6 +27,21 @@ function fixture() {
 afterEach(() => db?.close())
 const rows = () => db.query("SELECT * FROM LLMConfig ORDER BY id").all()
 
+test("vision follows the selected image-capable model, preserving manual custom options", () => {
+  const path = fixture()
+  const vision = { ...source, models: source.models.map(m => ({ ...m, images: true })) }
+  reconcile(path, source)
+  const id = rows()[0].id
+  reconcile(path, vision)
+  expect(rows()[0].id).toBe(id)
+  for (const row of rows()) expect(JSON.parse(row.custom_options)).toEqual({ visionModel: row.model })
+  db.query("UPDATE LLMConfig SET custom_options=? WHERE id=?").run('{"visionModel":"mine"}', id)
+  expect(reconcile(path, source).conflicts).toBe(1)
+  expect(rows().map(r => r.custom_options)).toEqual(['{"visionModel":"mine"}', ""])
+  reconcile(path, null)
+  expect(rows().map(r => r.id)).toEqual([id])
+})
+
 test("waits for Dora to initialize its database and refuses incompatible schema", () => {
   const path = dbPath()
   expect(reconcile(path, source)).toEqual(waiting)

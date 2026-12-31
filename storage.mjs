@@ -34,13 +34,14 @@ function fingerprint(row) {
 function sync(db, connection) {
   if (!checkSchema(db)) return waiting
   const desired = new Map()
-  for (const { id, context, output } of connection?.models ?? []) {
+  for (const { id, context, output, images } of connection?.models ?? []) {
     const window = context || 64000
     // Dora reserves this output budget before fitting the history compression prompt.
     const maxTokens = output > 0 && output < window ? output : Math.max(1, Math.floor(window / 5))
     desired.set("Magpie · " + id, {
       url: connection.v1 + "/chat/completions", model: id, api_key: connection.key,
       context_window: window, max_tokens: maxTokens,
+      custom_options: images ? JSON.stringify({ visionModel: id }) : "",
     })
   }
   if (!desired.size && !db.query("PRAGMA table_info(MagpieDoraV1)").get()) {
@@ -69,7 +70,8 @@ function sync(db, connection) {
     desired.delete(row.name)
     if (Object.entries(target).every(([key, value]) => row[key] === value)) continue
     const updated = db.query(`UPDATE LLMConfig SET url=:url, model=:model, api_key=:api_key,
-      context_window=:context_window, max_tokens=:max_tokens, updated_at=:now WHERE id=:id RETURNING *`)
+      context_window=:context_window, max_tokens=:max_tokens, custom_options=:custom_options,
+      updated_at=:now WHERE id=:id RETURNING *`)
       .get({ ...target, now, id })
     remember.run(id, fingerprint(updated))
   }
@@ -80,8 +82,8 @@ function sync(db, connection) {
       continue
     }
     const row = db.query(`INSERT INTO LLMConfig
-      (name, url, model, api_key, context_window, max_tokens, created_at, updated_at)
-      VALUES (:name, :url, :model, :api_key, :context_window, :max_tokens, :now, :now) RETURNING *`)
+      (name, url, model, api_key, context_window, max_tokens, custom_options, created_at, updated_at)
+      VALUES (:name, :url, :model, :api_key, :context_window, :max_tokens, :custom_options, :now, :now) RETURNING *`)
       .get({ ...target, name, now })
     remember.run(row.id, fingerprint(row))
   }

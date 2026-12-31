@@ -24,6 +24,16 @@ test("Dora picks its own model from the visible chat catalog, including routing 
   }
 })
 
+test("registers Library resources and preserves explicit image support only", () => {
+  expect(agent.library).toEqual({
+    skills: "~/.config/magpie-dora/skills", instructions: "~/.config/magpie-dora/AGENTS.md",
+  })
+  expect(agent.effort).toBe(true)
+  expect(connect({ gateway, models: [
+    { ...models[0], images: true }, { ...models[1], images: "false" },
+  ] }).models).toEqual([{ ...connection.models[0], images: true }, connection.models[1]])
+})
+
 test("only local HTTP gateway URLs and well-formed bearer keys are accepted", () => {
   for (const v1 of ["http://localhost:65536/v1", "http://127.0.0.1:0/v1", "http://localhost@remote/v1",
     "http://localhost.example/v1", "http://10.0.0.1/v1", "http://127.0.0.1/v1?url=bad"]) {
